@@ -1,0 +1,30 @@
+#!/bin/sh
+# 开机自启 + watchdog：保证 tether 网桥上的 DHCP（dnsmasq）一直在跑
+#
+# 安装：
+#   cp S99dhcp /etc/init.d/S99dhcp
+#   chmod 755 /etc/init.d/S99dhcp
+#   ln -sf /etc/init.d/S99dhcp /etc/rcS.d/S99dhcp
+#
+# 关闭：touch /home/root/dhcp.off
+#
+# 说明：
+#   * 用 watchdog 而不是"开机起一次"，是为了避开时序问题——开机时 tether 可能还没就绪。
+#   * 后台循环必须重定向输出！6677 WebUI 的 /api/shell 背后是单线程 mongoose，
+#     若通过它启动一个继承 stdout 的无限循环，会占死输出管道导致整个后台失联。
+
+[ -f /home/root/dhcp.off ] && exit 0
+
+(
+  while true; do
+    if ! ps | grep -q "[d]nsmasq"; then
+      if ip -4 addr show tether 2>/dev/null | grep -q "192.168.225.1"; then
+        sh /home/root/dhcp.sh
+        echo "[$(date +%H:%M:%S)] watchdog start dnsmasq" >> /tmp/dhcp.log
+      fi
+    fi
+    sleep 20
+  done
+) >/dev/null 2>&1 &
+
+exit 0
